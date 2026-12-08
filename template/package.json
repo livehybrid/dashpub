@@ -46,7 +46,7 @@
         "babel-plugin-styled-components": "^2.1.4",
         "concurrently": "^10.1.0",
         "eslint": "^10.16.0",
-        "puppeteer": "^25.19.0"
+        "puppeteer": "^26.0.0"
     },
     "overrides": {
         "tar": "^7.5.7",
