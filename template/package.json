@@ -4,7 +4,7 @@
     "version": "1.0.0",
     "license": "UNLICENSED",
     "dependencies": {
-        "@babel/runtime": "^8.1.4",
+        "@babel/runtime": "^8.1.5",
         "@react-google-maps/api": "^2.20.8",
         "@splunk/dashboard": "29.10.0",
         "@splunk/dashboard-context": "29.10.0",
@@ -15,7 +15,7 @@
         "@splunk/react-icons": "5.17.0",
         "@splunk/react-ui": "5.18.1",
         "@splunk/visualization-context": "28.10.0",
-        "@vitejs/plugin-react": "^6.3.0",
+        "@vitejs/plugin-react": "^6.3.1",
         "bootstrap": "5.3.9",
         "cookie-parser": "^1.4.7",
         "cors": "^2.8.6",
@@ -35,16 +35,16 @@
         "react-router-dom": "^7.18.7",
         "styled-components": "5.3.11",
         "tinyglobby": "*",
-        "vite": "^8.4.0",
+        "vite": "^8.4.1",
         "vite-plugin-commonjs": "^0.10.4",
         "vite-plugin-node-polyfills": "^0.28.0"
     },
     "devDependencies": {
         "@babel/plugin-transform-private-property-in-object": "^7.29.7",
         "@babel/preset-react": "^7.29.7",
-        "@playwright/test": "^1.59.1",
+        "@playwright/test": "^1.65.2",
         "babel-plugin-styled-components": "^2.1.4",
-        "concurrently": "^10.0.5",
+        "concurrently": "^10.1.0",
         "eslint": "^10.16.0",
         "puppeteer": "^25.19.0"
     },
