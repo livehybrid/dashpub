@@ -2,7 +2,7 @@
 // node --test tests/nav/nav.unit.mjs      (or: npm run test:nav)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accentStops, accentBackground, groupDashboards, badgeLetter, parseIconMap, DEFAULT_ACCENT } from '../../src/lib/nav.js';
+import { accentStops, accentBackground, groupDashboards, badgeLetter, parseIconMap, isFramed, DEFAULT_ACCENT } from '../../src/lib/nav.js';
 
 const D = (id, ...tags) => ({ id, name: id, tags });
 
@@ -85,4 +85,26 @@ test('icons: the first setting for a dashboard wins, and no prototype key can be
     const m = parseIconMap('__proto__=Star,constructor=Pulse');
     assert.equal(({}).polluted, undefined);
     assert.equal(Object.getPrototypeOf(m), Object.prototype);
+});
+
+test('frame: only with the sidebar layout', () => {
+    assert.equal(isFramed('sidebar', ''), true);
+    assert.equal(isFramed('breadcrumbs', ''), false);
+    assert.equal(isFramed(undefined, '?frame=true'), false);
+});
+
+test('frame: kiosk mode and ?frame=false both drop it', () => {
+    assert.equal(isFramed('sidebar', '?fullscreen=true'), false);
+    assert.equal(isFramed('sidebar', '?fullscreen'), false);
+    assert.equal(isFramed('sidebar', '?kiosk=1'), false);
+    assert.equal(isFramed('sidebar', '?frame=false'), false);
+    assert.equal(isFramed('sidebar', '?tab=layout_2&frame=0'), false);
+    assert.equal(isFramed('sidebar', new URLSearchParams('frame=no')), false);
+});
+
+test('frame: other values and other parameters keep it', () => {
+    assert.equal(isFramed('sidebar', '?frame=true'), true);
+    assert.equal(isFramed('sidebar', '?frame='), true);
+    assert.equal(isFramed('sidebar', '?fullscreen=false'), true);
+    assert.equal(isFramed('sidebar', '?tab=layout_2&form.side=stops'), true);
 });

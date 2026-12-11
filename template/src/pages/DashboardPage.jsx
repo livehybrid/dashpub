@@ -7,6 +7,8 @@ import Loading from '../components/Loading';
 import NoSSR from '../components/NoSSR';
 import ViewSourceModal from '../components/ViewSourceModal';
 import { useConfig } from '../contexts/ConfigContext';
+import { isFramed } from '../lib/nav';
+import { setAddressOwner } from '../lib/history';
 
 export default function DashboardPage() {
     const [definition, setDefinition] = useState(null);
@@ -23,7 +25,8 @@ export default function DashboardPage() {
     const isTruthy = (v) => v === '' || v === 'true' || v === '1' || v === 'yes';
     const fullscreen = isTruthy(searchParams.get('fullscreen')) || isTruthy(searchParams.get('kiosk'));
     // Inside the sidebar frame the dashboard fills the content area, not the window.
-    const framed = config?.nav?.layout === 'sidebar' && !fullscreen;
+    const [framedAtLoad] = useState(() => isFramed('sidebar', window.location.search)); // see SidebarShell
+    const framed = config?.nav?.layout === 'sidebar' && !fullscreen && framedAtLoad;
 
     console.log('Dashboard ID:', dashboard);
 
@@ -34,6 +37,12 @@ export default function DashboardPage() {
         document.body.classList.toggle(cls, fullscreen);
         return () => document.body.classList.remove(cls);
     }, [fullscreen]);
+
+    // This page owns the address while it is on screen (see lib/history.js).
+    useEffect(() => {
+        setAddressOwner(window.location.pathname);
+        return () => setAddressOwner(null);
+    }, [dashboard]);
 
     useEffect(() => {
         let current = true; // false once the address has moved on: a slow answer must not overwrite a newer one

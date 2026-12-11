@@ -43,6 +43,8 @@ frame:
 - Below 768px the column is a drawer over the content and starts closed.
 - The breadcrumb bar is not shown: the frame does its job.
 - `?fullscreen=true` (kiosk mode) shows no frame at all.
+- `?frame=false` hides the frame and nothing else: tabs and the tab rotator stay.
+  Use it for screenshots and embeds.
 
 The frame follows `DASHPUB_THEME` (`dark` or `light`). The top bar is black in
 both, as in Splunk.
@@ -78,5 +80,5 @@ services:
 - Dashboards are laid out in the space beside the column, so a dashboard with
   `display: auto` is about 136px narrower than without the frame.
 - Screenshots taken of a page include the frame. A screenshotter that should
-  capture the dashboard alone can request `?fullscreen=true`.
+  capture the dashboard alone can request `?frame=false`.
 - The list comes from `/api/dashboards`; nothing in the frame talks to Splunk.

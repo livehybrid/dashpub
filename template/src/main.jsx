@@ -5,6 +5,10 @@ import { SplunkThemeProvider, variables } from '@splunk/themes';
 import App from './App.jsx';
 import './index.css';
 import getTheme from '@splunk/themes/getTheme';
+import { installQueryReplace } from './lib/history.js';
+
+// Tab and token changes update the address without adding history entries: see lib/history.js.
+installQueryReplace();
 
 
 function AppWithTheme() {

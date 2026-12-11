@@ -15,13 +15,14 @@
  * It collapses (remembered per browser) and turns into a drawer on narrow
  * screens. Nothing here talks to Splunk: the list is /api/dashboards.
  *
- * The frame is not drawn in fullscreen / kiosk mode (?fullscreen=true).
+ * The frame is not drawn in fullscreen / kiosk mode (?fullscreen=true), nor with
+ * ?frame=false, which hides the frame and nothing else (for screenshots).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, Link, useLocation, useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { useConfig } from '../contexts/ConfigContext';
-import { accentStops, accentBackground, groupDashboards, badgeLetter, parseIconMap } from '../lib/nav';
+import { accentStops, accentBackground, groupDashboards, badgeLetter, parseIconMap, isFramed } from '../lib/nav';
 
 export const TOP_BAR_HEIGHT = 56;
 export const SIDEBAR_WIDTH = 136;
@@ -308,6 +309,9 @@ export default function SidebarShell({ children }) {
 
     const enabled = config?.nav?.layout === 'sidebar';
     const fullscreen = isTruthy(searchParams.get('fullscreen')) || isTruthy(searchParams.get('kiosk'));
+    // Read once, from the address the page was opened with: the dashboard rewrites the query
+    // as tabs and tokens change, and the frame must not come back half way through a capture.
+    const [framedAtLoad] = useState(() => isFramed('sidebar', typeof window !== 'undefined' ? window.location.search : ''));
 
     useEffect(() => {
         if (!enabled) return undefined;
@@ -327,7 +331,7 @@ export default function SidebarShell({ children }) {
     const groups = useMemo(() => groupDashboards(dashboards, !!config?.nav?.groupByTag), [dashboards, config]);
     const icons = useMemo(() => parseIconMap(config?.nav?.icons), [config]);
 
-    if (!enabled || fullscreen) return children;
+    if (!enabled || fullscreen || !framedAtLoad) return children;
 
     const c = palettes[config?.theme === 'dark' ? 'dark' : 'light'];
     const stops = accentStops(config?.nav?.accent);
