@@ -89,6 +89,10 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      - name: Map worker and library are the same MapLibre version
+        working-directory: template
+        run: npm run test:map-worker
+
       - name: Seed the fixture dashboards into Splunk
         run: |
           node e2e/seed-splunk.mjs --wait
