@@ -124,7 +124,8 @@ export default function Page({
     }, [title, description, imageUrl, imageSize, baseUrl, path]);
 
     // Determine if breadcrumbs should be shown
-    const breadcrumbsEnabled = config?.breadcrumbs?.enabled !== false; // Default to true if not specified
+    // The sidebar frame already says where you are and how to get home.
+    const breadcrumbsEnabled = config?.breadcrumbs?.enabled !== false && config?.nav?.layout !== 'sidebar';
     
     return (
         <>
