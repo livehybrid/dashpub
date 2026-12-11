@@ -1192,6 +1192,8 @@ app.get('/api/config', (req, res) => {
         // one colour, or several for a gradient: "#ED0080,#F99D1C" (validated in src/lib/nav.js)
         accent: (process.env.DASHPUB_NAV_ACCENT || '').slice(0, 120) || null,
         groupByTag: process.env.DASHPUB_NAV_GROUP_BY_TAG === 'true',
+        // "dashboard=IconName,..." from @splunk/react-icons (parsed in src/lib/nav.js)
+        icons: (process.env.DASHPUB_NAV_ICONS || '').slice(0, 4000) || null,
         logo: navLogoPath && fs.existsSync(navLogoPath) ? '/api/nav-logo' : null
       },
       title: process.env.NEXT_PUBLIC_DASHPUBTITLE || process.env.DASHPUB_TITLE || 'Dashboards',

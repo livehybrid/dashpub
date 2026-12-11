@@ -36,6 +36,7 @@ export default function DashboardPage() {
     }, [fullscreen]);
 
     useEffect(() => {
+        let current = true; // false once the address has moved on: a slow answer must not overwrite a newer one
         // Fetch the dashboard definition from the API if dashboard is present
         async function fetchDashboardDefinition() {
             if (!dashboard) return;
@@ -46,17 +47,25 @@ export default function DashboardPage() {
                     throw new Error(`Failed to load dashboard: ${response.status} ${response.statusText}`);
                 }
                 const data = await response.json();
-                setDefinition(data);
+                if (current) setDefinition(data);
             } catch (error) {
                 console.error('Error fetching dashboard definition:', error);
             } finally {
-                setLoading(false);
+                if (current) setLoading(false);
             }
         }
         
         if (dashboard) {
+            // Going from one dashboard straight to another (the sidebar does this)
+            // keeps this component mounted: drop the old definition first, or the
+            // previous dashboard stays on screen under the new address.
+            setDefinition(null);
+            setLoading(true);
             fetchDashboardDefinition();
         }
+        return () => {
+            current = false;
+        };
     }, [dashboard]);
 
     if (loading) {
@@ -106,6 +115,9 @@ export default function DashboardPage() {
                 )}
                 <Suspense fallback={<Loading />}>
                     <DashboardComponent
+                        // DashboardCore takes its definition once, when it mounts:
+                        // a new dashboard needs a new instance.
+                        key={dashboard}
                         preset={customPreset}
                         definition={definition}
                         {...(framed ? { width: '100%', height: '100%' } : {})}

@@ -55,3 +55,19 @@ export function badgeLetter(dashboard) {
     const m = text.match(/[\p{L}\p{N}]/u);
     return m ? m[0].toUpperCase() : '•';
 }
+
+/**
+ * DASHPUB_NAV_ICONS → { dashboardId: IconName }. The value is a comma-separated
+ * list of `dashboard=Icon` pairs, where Icon is a component name from
+ * @splunk/react-icons ("Calendar", "RobotAgent"). Pairs that are not exactly
+ * that shape are dropped; whether the icon exists is decided when it is loaded
+ * (an unknown name falls back to the letter badge).
+ */
+export function parseIconMap(value) {
+    const out = {};
+    for (const pair of String(value || '').split(',')) {
+        const m = pair.trim().match(/^([A-Za-z0-9_.-]{1,100})\s*=\s*([A-Z][A-Za-z0-9]{1,60})$/);
+        if (m && !Object.prototype.hasOwnProperty.call(out, m[1])) out[m[1]] = m[2];
+    }
+    return out;
+}

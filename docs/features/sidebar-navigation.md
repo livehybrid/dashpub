@@ -57,6 +57,7 @@ not a rebuild.
 | `DASHPUB_NAV` | *(unset)* | `sidebar` turns the frame on. Anything else keeps the breadcrumb bar. |
 | `DASHPUB_NAV_ACCENT` | `#5cc05c` | Colour of the rule under the top bar and of the current page's marker. One colour, or up to four separated by commas for a gradient, e.g. `#ED0080,#F99D1C`. Hex colours and colour keywords only. |
 | `DASHPUB_NAV_GROUP_BY_TAG` | `false` | `true` puts the dashboards under headings taken from each dashboard's **first** tag (`name[first|second]` in `DASHPUB_DASHBOARDS`). |
+| `DASHPUB_NAV_ICONS` | *(unset)* | Icons for the badges: `dashboard=Icon` pairs separated by commas, e.g. `sales=ChartColumn,about=InformationCircle`. `Icon` is a component name from [`@splunk/react-icons`](https://splunkui.splunk.com/Packages/react-icons) (about 730 to choose from). A dashboard with no icon, or an unknown name, keeps its letter. |
 | `DASHPUB_NAV_LOGO_PATH` | *(unset)* | Path inside the container of one image (`.svg`, `.png`, `.jpg`, `.webp`) shown at the left of the top bar. Mount the file and point this at it. dashpub ships no logo. |
 
 ```yaml

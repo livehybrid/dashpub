@@ -21,7 +21,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, Link, useLocation, useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
 import { useConfig } from '../contexts/ConfigContext';
-import { accentStops, accentBackground, groupDashboards, badgeLetter } from '../lib/nav';
+import { accentStops, accentBackground, groupDashboards, badgeLetter, parseIconMap } from '../lib/nav';
 
 export const TOP_BAR_HEIGHT = 56;
 export const SIDEBAR_WIDTH = 136;
@@ -246,6 +246,41 @@ const HomeIcon = () => (
     </svg>
 );
 
+// Every icon in @splunk/react-icons, each as its own lazily loaded chunk: only
+// the icons a publication names in DASHPUB_NAV_ICONS are ever fetched.
+const iconLoaders = import.meta.glob('/node_modules/@splunk/react-icons/[A-Z]*.js');
+const iconCache = new Map();
+
+function loadIcon(name) {
+    if (!iconCache.has(name)) {
+        const loader = iconLoaders[`/node_modules/@splunk/react-icons/${name}.js`];
+        iconCache.set(
+            name,
+            loader
+                ? loader()
+                      .then((m) => {
+                          const c = m && (m.default && m.default.default ? m.default.default : m.default || m);
+                          return typeof c === 'function' || (c && typeof c === 'object' && c.$$typeof) ? c : null;
+                      })
+                      .catch(() => null)
+                : Promise.resolve(null)
+        );
+    }
+    return iconCache.get(name);
+}
+
+/** A dashboard's badge: its icon when one is configured and exists, else its letter. */
+function BadgeContent({ dashboard, icon }) {
+    const [Icon, setIcon] = useState(null);
+    useEffect(() => {
+        let live = true;
+        setIcon(null);
+        if (icon) loadIcon(icon).then((c) => { if (live && c) setIcon(() => c); });
+        return () => { live = false; };
+    }, [icon]);
+    return Icon ? <Icon width={17} height={17} data-icon={icon} aria-hidden="true" /> : badgeLetter(dashboard);
+}
+
 const isTruthy = (v) => v === '' || v === 'true' || v === '1' || v === 'yes';
 
 /** True when this publication asked for the sidebar frame. */
@@ -290,6 +325,7 @@ export default function SidebarShell({ children }) {
     }, [location.pathname]);
 
     const groups = useMemo(() => groupDashboards(dashboards, !!config?.nav?.groupByTag), [dashboards, config]);
+    const icons = useMemo(() => parseIconMap(config?.nav?.icons), [config]);
 
     if (!enabled || fullscreen) return children;
 
@@ -346,7 +382,7 @@ export default function SidebarShell({ children }) {
                                 {group.heading && <GroupHeading $c={c}>{group.heading}</GroupHeading>}
                                 {group.items.map((d) => (
                                     <Item key={d.id} to={`/${d.id}`} $c={c} $accent={accent} tabIndex={open ? 0 : -1} data-dashboard={d.id}>
-                                        <Badge $c={c}>{badgeLetter(d)}</Badge>
+                                        <Badge $c={c}><BadgeContent dashboard={d} icon={icons[d.id]} /></Badge>
                                         {d.name || d.id}
                                     </Item>
                                 ))}

@@ -1,7 +1,7 @@
 // node --test tests/nav/nav.test.mjs      (or: npm run test:nav)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accentStops, accentBackground, groupDashboards, badgeLetter, DEFAULT_ACCENT } from '../../src/lib/nav.js';
+import { accentStops, accentBackground, groupDashboards, badgeLetter, parseIconMap, DEFAULT_ACCENT } from '../../src/lib/nav.js';
 
 const D = (id, ...tags) => ({ id, name: id, tags });
 
@@ -63,4 +63,25 @@ test('badge: first letter or digit of the title, falling back to the id', () => 
     assert.equal(badgeLetter({ id: 'north_pole', name: '' }), 'N');
     assert.equal(badgeLetter({ id: 'x', name: '24 hours' }), '2');
     assert.equal(badgeLetter({ id: '', name: '—' }), '•');
+});
+
+test('icons: dashboard=Icon pairs, spaces tolerated', () => {
+    assert.deepEqual(parseIconMap('north_pole_year=Calendar, elf_agents = RobotAgent'), { north_pole_year: 'Calendar', elf_agents: 'RobotAgent' });
+});
+
+test('icons: unset means no icons', () => {
+    assert.deepEqual(parseIconMap(undefined), {});
+    assert.deepEqual(parseIconMap(''), {});
+});
+
+test('icons: anything that is not a component name is dropped, the rest kept', () => {
+    assert.deepEqual(parseIconMap('a=Calendar,b=../../secret,c=calendar,d=,=Star,e=Pulse'), { a: 'Calendar', e: 'Pulse' });
+    assert.deepEqual(parseIconMap('a=Cal endar,b=Star;x'), {});
+});
+
+test('icons: the first setting for a dashboard wins, and no prototype key can be set', () => {
+    assert.deepEqual(parseIconMap('a=Star,a=Pulse'), { a: 'Star' });
+    const m = parseIconMap('__proto__=Star,constructor=Pulse');
+    assert.equal(({}).polluted, undefined);
+    assert.equal(Object.getPrototypeOf(m), Object.prototype);
 });
