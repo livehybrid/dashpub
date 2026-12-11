@@ -30,14 +30,21 @@ const jsxInJsPlugin = () => ({
 });
 
 // @splunk/visualizations' Map does `require('maplibre-gl/dist/maplibre-gl.css')`
-// and interpolates the result into a styled-components template, so it needs
-// the stylesheet as a STRING (Splunk's own build uses a raw loader). Left to
-// the bundler, that require yields a module object instead; styled-components
-// then walks the object, calls the first function it finds as a style rule and
-// the map panel dies with "Class constructor ... cannot be invoked without
-// 'new'". Hand Splunk's packages the stylesheet text instead. Our own
+// and interpolates the result at the top of a styled-components template
+// (PureMapContainer), so it needs a STRING there (Splunk's own build uses a raw
+// loader). Left to the bundler, that require yields a module object instead;
+// styled-components then walks the object, calls the first function it finds
+// as a style rule and the map panel dies with "Class constructor ... cannot be
+// invoked without 'new'".
+//
+// The string we hand over is EMPTY, not the stylesheet. With the stylesheet
+// text, styled-components 5 mis-parses the `a.maplibregl-ctrl-logo` rules (a
+// 15 kB data: URI each) and every declaration that follows them in the
+// template, including the container's own width and height, ends up nested
+// under that selector. The container then has no height and the map draws at
+// MapLibre's 300px default whatever the panel size. Nothing is lost: our own
 // `import 'maplibre-gl/dist/maplibre-gl.css'` (Dashboard.jsx) is untouched and
-// still loads the stylesheet the normal way.
+// loads the same stylesheet globally.
 const MAPLIBRE_CSS = 'maplibre-gl/dist/maplibre-gl.css';
 const MAPLIBRE_CSS_TEXT_ID = '\0dashpub:maplibre-css-text';
 const maplibreCssAsText = () => ({
@@ -51,7 +58,7 @@ const maplibreCssAsText = () => ({
   },
   load(id) {
     if (id === MAPLIBRE_CSS_TEXT_ID) {
-      return `import css from '${MAPLIBRE_CSS}?inline';\nexport default css;\n`;
+      return `export default '';\n`;
     }
     return null;
   },

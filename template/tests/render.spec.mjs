@@ -122,6 +122,23 @@ async function panelProblems(page, panel, timeout = PANEL_TIMEOUT) {
         }
     }
 
+    if (panel.expectFills) {
+        // The element must take up the panel, not sit at zero height with its
+        // content overflowing at some default size (a map did exactly that).
+        const inner = loc.locator(panel.expectFills).first();
+        await within(`${panel.expectFills} does not fill the panel`, () =>
+            expect
+                .poll(
+                    async () => {
+                        const [outer, box] = [await loc.boundingBox(), await inner.boundingBox()];
+                        return outer && box ? box.height / outer.height : 0;
+                    },
+                    { timeout }
+                )
+                .toBeGreaterThan(0.6)
+        );
+    }
+
     // Splunk's own failure placeholders. Checked last, so a panel that was
     // still loading above has had the full timeout to settle.
     const failure = loc.locator('[data-test="dashboard-message"], [data-test="viz-waiting-for-input"]');
@@ -288,6 +305,18 @@ test.describe('the suite can fail', () => {
         await page.goto(`/${dash.id}`);
         const problems = await panelProblems(page, panel('viz_chain'), QUICK);
         expect(problems.join('\n')).toContain('expected text "225"');
+    });
+
+    test('a map that does not take its panel\'s height is reported', async ({ page }) => {
+        const geo = DASHBOARDS.find((d) => allPanels(d).some((p) => p.id === 'viz_map'));
+        const map = allPanels(geo).find((p) => p.id === 'viz_map');
+        await page.goto(`/${geo.id}`);
+        if (map.tab) await openTab(page, map.tab);
+        expect(await panelProblems(page, map)).toEqual([]);
+        // What the broken build did: the container lost its own height rule.
+        await page.addStyleTag({ content: '[data-test="puremap-container"] { height: 0 !important; }' });
+        const problems = await panelProblems(page, map, QUICK);
+        expect(problems.join('\n')).toContain('does not fill the panel');
     });
 
     test('a panel missing from the page is reported', async ({ page }) => {

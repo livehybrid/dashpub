@@ -25,6 +25,7 @@
         "express": "^5.2.1",
         "fast-text-encoding": "1.0.6",
         "jsonwebtoken": "9.0.3",
+        "maplibre-gl": "6.10.0",
         "postcss": "8.5.34",
         "query-string": "10.0.0",
         "querystring": "npm:querystring-es3@^0.2.1",
@@ -52,6 +53,7 @@
         "tar": "^7.5.7",
         "querystring": "npm:querystring-es3@^0.2.1",
         "d3-color": "^3.1.0",
+        "maplibre-gl": "$maplibre-gl",
         "crypto-js": "$crypto-js",
         "decode-uri-component": "$decode-uri-component"
     },
@@ -86,7 +88,8 @@
         "test:e2e": "npx playwright test",
         "test:e2e:ui": "npx playwright test --ui",
         "test:e2e:debug": "npx playwright test --debug",
-        "test:custom-viz": "node tests/custom-viz/render.mjs"
+        "test:custom-viz": "node tests/custom-viz/render.mjs",
+        "test:map-worker": "node tests/map/worker-version.mjs"
     },
     "eslintConfig": {
         "env": {

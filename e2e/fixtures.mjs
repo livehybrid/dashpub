@@ -333,6 +333,35 @@ export const DASHBOARDS = [
                         // One DOM marker per row: the map engine started AND the data reached it.
                         expectSelector: '.maplibregl-marker',
                         expectCount: 3,
+                        // The map must take the panel's height, not MapLibre's 300px default.
+                        expectFills: '[data-test="puremap-container"]',
+                    },
+                    {
+                        // A choropleth is drawn from vector data that goes through MapLibre's web
+                        // worker, which the marker map above never uses. If the worker and the
+                        // main-thread library are different builds, the page throws "can't
+                        // deserialize unregistered class ..." and the regions stay blank: the
+                        // suite's "no uncaught exception" check is what sees that.
+                        id: 'viz_map_regions',
+                        type: 'splunk.map',
+                        query:
+                            `${rows(3)} | eval geo_country=case(n=1,"France",n=2,"Brazil",n=3,"India"), e2e_region_value=n*7 ` +
+                            '| table geo_country e2e_region_value',
+                        options: {
+                            center: [20, 10],
+                            zoom: 0.5,
+                            showBaseLayer: false,
+                            layers: [
+                                {
+                                    type: 'choropleth',
+                                    source: 'geo://default/world',
+                                    areaIds: "> primary | seriesByName('geo_country')",
+                                    areaValues: "> primary | seriesByName('e2e_region_value')",
+                                },
+                            ],
+                        },
+                        expectSelector: 'canvas.maplibregl-canvas',
+                        expectFills: '[data-test="puremap-container"]',
                     },
                     {
                         id: 'viz_geo_value',

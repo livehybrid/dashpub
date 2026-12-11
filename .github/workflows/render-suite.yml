@@ -134,6 +134,13 @@ jobs:
           BASE_URL: http://127.0.0.1:3000
         run: npx playwright test --project=render
 
+      # After the suite, and always: a mismatch should show up both here (with
+      # the version to pin) and as the suite's blank choropleth.
+      - name: Map worker and library are the same MapLibre version
+        if: always()
+        working-directory: template
+        run: npm run test:map-worker
+
       - name: Container logs
         if: failure()
         run: |
