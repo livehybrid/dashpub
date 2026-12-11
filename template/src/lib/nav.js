@@ -71,3 +71,21 @@ export function parseIconMap(value) {
     }
     return out;
 }
+
+/**
+ * Should this page be drawn inside the sidebar frame?
+ *   layout: config.nav.layout; search: the page's query string or URLSearchParams.
+ * No frame in kiosk mode (?fullscreen / ?kiosk, which also hides the tab bar),
+ * nor with ?frame=false, which hides ONLY the frame: tabs, the tab rotator and
+ * everything else stay. ?frame=false is what a screenshotter asks for.
+ */
+export function isFramed(layout, search) {
+    if (layout !== 'sidebar') return false;
+    const q = search instanceof URLSearchParams ? search : new URLSearchParams(String(search || ''));
+    const on = (v) => v === '' || v === 'true' || v === '1' || v === 'yes';
+    const off = (v) => v === 'false' || v === '0' || v === 'no';
+    if (q.has('fullscreen') && on(q.get('fullscreen'))) return false;
+    if (q.has('kiosk') && on(q.get('kiosk'))) return false;
+    if (q.has('frame') && off(q.get('frame'))) return false;
+    return true;
+}
