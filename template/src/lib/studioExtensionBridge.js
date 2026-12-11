@@ -37,6 +37,16 @@ function transposeRows(fields = [], rows = []) {
     return cols;
 }
 
+// What a listener is called with. Dashboard Studio passes a state object,
+// `{ dataSources: {...} }` / `{ options: {...} }`; this host used to pass the
+// data sources (or options) themselves. Bundles exist that read only one of
+// the two shapes, so hand over both at once: the map itself, carrying a
+// non-enumerable reference to itself under the key Studio uses. Iterating the
+// map (Object.keys, for...in, JSON) still sees only the real entries.
+export function listenerPayload(key, value) {
+    return Object.defineProperty({ ...(value || {}) }, key, { value: value || {}, enumerable: false });
+}
+
 // Build the DashboardExtensionAPI the packaged viz polls for. Known methods are
 // implemented; anything else is stubbed and logged so a viz reaching for an
 // editor-only / eventing API still renders in a view-only deployment.
@@ -50,12 +60,12 @@ function makeExtensionApi(initialOptions, initialDataSources) {
     const impl = {
         addOptionsListener(cb) {
             state.optionsListeners.push(cb);
-            try { cb(state.options); } catch (e) { /* viz error */ }
+            try { cb(listenerPayload('options', state.options)); } catch (e) { /* viz error */ }
             return () => { state.optionsListeners = state.optionsListeners.filter((f) => f !== cb); };
         },
         addDataSourcesListener(cb) {
             state.dataListeners.push(cb);
-            try { cb(state.dataSources); } catch (e) { /* viz error */ }
+            try { cb(listenerPayload('dataSources', state.dataSources)); } catch (e) { /* viz error */ }
             return () => { state.dataListeners = state.dataListeners.filter((f) => f !== cb); };
         },
         getOptions() { return state.options; },
@@ -110,11 +120,11 @@ export function mountStudioExtension(iframe, { assetBase, options = {}, dataSour
         update({ options: nextOptions, dataSources: nextDataSources } = {}) {
             if (nextOptions !== undefined) {
                 state.options = nextOptions || {};
-                state.optionsListeners.forEach((cb) => { try { cb(state.options); } catch (e) { /* viz */ } });
+                state.optionsListeners.forEach((cb) => { try { cb(listenerPayload('options', state.options)); } catch (e) { /* viz */ } });
             }
             if (nextDataSources !== undefined) {
                 state.dataSources = normaliseDataSources(nextDataSources);
-                state.dataListeners.forEach((cb) => { try { cb(state.dataSources); } catch (e) { /* viz */ } });
+                state.dataListeners.forEach((cb) => { try { cb(listenerPayload('dataSources', state.dataSources)); } catch (e) { /* viz */ } });
             }
         },
         destroy() {

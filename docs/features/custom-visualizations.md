@@ -163,6 +163,8 @@ element and communicates through `globalThis.DashboardExtensionAPI`:
   api.addOptionsListener(function (options) { /* re-render */ });
   api.addDataSourcesListener(function (dataSources) { /* re-render */ });
   // also available: api.getOptions(), api.getDataSources()
+  // Listeners are handed the map itself and, as in Dashboard Studio, the same map under
+  // `state.options` / `state.dataSources`, so a bundle written for either shape gets its data.
   var root = document.getElementById('root');
   // …draw into root…
 })();
