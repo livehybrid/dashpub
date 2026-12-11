@@ -1,6 +1,6 @@
 /*
  * Pure helpers for the sidebar frame (components/SidebarShell.jsx). No React and
- * no browser APIs, so tests/nav/nav.test.mjs can run them under plain Node.
+ * no browser APIs, so tests/nav/nav.unit.mjs can run them under plain Node.
  */
 
 export const DEFAULT_ACCENT = ['#5cc05c'];

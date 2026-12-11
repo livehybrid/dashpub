@@ -1,4 +1,5 @@
-// node --test tests/nav/nav.test.mjs      (or: npm run test:nav)
+// Named .unit.mjs, not .test.mjs: Playwright collects *.test.* under tests/ and cannot load src/lib as ES modules.
+// node --test tests/nav/nav.unit.mjs      (or: npm run test:nav)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { accentStops, accentBackground, groupDashboards, badgeLetter, parseIconMap, DEFAULT_ACCENT } from '../../src/lib/nav.js';
