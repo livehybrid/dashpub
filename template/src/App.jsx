@@ -6,6 +6,7 @@ import LoginPage from './pages/login';
 import Custom404 from './pages/404.jsx';
 import { ConfigProvider } from './contexts/ConfigContext';
 import AuthWrapper from './components/authWrapper.jsx';
+import SidebarShell from './components/SidebarShell.jsx';
 import './App.css';
 
 function App() {
@@ -17,12 +18,16 @@ function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/" element={
               <AuthWrapper requireAuth={true}>
-                <HomePage />
+                <SidebarShell>
+                  <HomePage />
+                </SidebarShell>
               </AuthWrapper>
             } />
             <Route path="/:dashboard" element={
               <AuthWrapper requireAuth={true}>
-                <DashboardPage />
+                <SidebarShell>
+                  <DashboardPage />
+                </SidebarShell>
               </AuthWrapper>
             } />
             <Route path="*" element={<Custom404 />} />

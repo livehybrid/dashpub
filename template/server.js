@@ -1131,6 +1131,23 @@ async function executeSplunkSearch(datasource) {
   };
 }
 
+// Logo for the sidebar frame's top bar: one image file mounted into the
+// container and named by DASHPUB_NAV_LOGO_PATH. Only that file is ever served.
+const NAV_LOGO_TYPES = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+app.get('/api/nav-logo', (req, res) => {
+  const logoPath = process.env.DASHPUB_NAV_LOGO_PATH || '';
+  const type = NAV_LOGO_TYPES[path.extname(logoPath).toLowerCase()];
+  if (!logoPath || !type || !fs.existsSync(logoPath)) {
+    return res.status(404).json({ error: 'No navigation logo configured' });
+  }
+  res.set('Content-Type', type);
+  res.set('Cache-Control', 'public, max-age=3600');
+  // An SVG is a document: stop it running script if opened directly.
+  res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+  res.set('X-Content-Type-Options', 'nosniff');
+  fs.createReadStream(logoPath).pipe(res);
+});
+
 // Configuration endpoint for client-side settings
 app.get('/api/config', (req, res) => {
   try {
@@ -1163,7 +1180,20 @@ app.get('/api/config', (req, res) => {
     const viewSourceEnabled = process.env.DASHPUB_VIEW_SOURCE === 'true' ||
                               process.env.NEXT_PUBLIC_DASHPUBVIEWSOURCE === 'true';
 
+    // Navigation frame. 'sidebar' draws a top bar and a left-hand column listing
+    // every dashboard (Splunk Modern Navigation style); anything else keeps the
+    // breadcrumb bar. Off by default so existing publications do not change.
+    const navLayout = (process.env.DASHPUB_NAV || '').trim().toLowerCase() === 'sidebar' ? 'sidebar' : 'breadcrumbs';
+    const navLogoPath = process.env.DASHPUB_NAV_LOGO_PATH || '';
+
     const config = {
+      nav: {
+        layout: navLayout,
+        // one colour, or several for a gradient: "#ED0080,#F99D1C" (validated in src/lib/nav.js)
+        accent: (process.env.DASHPUB_NAV_ACCENT || '').slice(0, 120) || null,
+        groupByTag: process.env.DASHPUB_NAV_GROUP_BY_TAG === 'true',
+        logo: navLogoPath && fs.existsSync(navLogoPath) ? '/api/nav-logo' : null
+      },
       title: process.env.NEXT_PUBLIC_DASHPUBTITLE || process.env.DASHPUB_TITLE || 'Dashboards',
       theme: process.env.NEXT_PUBLIC_HOMETHEME || process.env.DASHPUB_THEME || 'light',
       footer: process.env.NEXT_PUBLIC_DASHPUBFOOTER || process.env.DASHPUB_FOOTER || 'Hosted Splunk Dashboards',

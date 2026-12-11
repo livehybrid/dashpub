@@ -89,7 +89,8 @@
         "test:e2e:ui": "npx playwright test --ui",
         "test:e2e:debug": "npx playwright test --debug",
         "test:custom-viz": "node tests/custom-viz/render.mjs",
-        "test:map-worker": "node tests/map/worker-version.mjs"
+        "test:map-worker": "node tests/map/worker-version.mjs",
+        "test:nav": "node --test tests/nav/nav.test.mjs"
     },
     "eslintConfig": {
         "env": {

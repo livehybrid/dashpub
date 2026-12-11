@@ -22,6 +22,8 @@ export default function DashboardPage() {
     // Enable via ?fullscreen=true (also accepts ?fullscreen=1 or ?kiosk=true).
     const isTruthy = (v) => v === '' || v === 'true' || v === '1' || v === 'yes';
     const fullscreen = isTruthy(searchParams.get('fullscreen')) || isTruthy(searchParams.get('kiosk'));
+    // Inside the sidebar frame the dashboard fills the content area, not the window.
+    const framed = config?.nav?.layout === 'sidebar' && !fullscreen;
 
     console.log('Dashboard ID:', dashboard);
 
@@ -103,7 +105,11 @@ export default function DashboardPage() {
                     <ViewSourceModal definition={definition} title={definition?.title} />
                 )}
                 <Suspense fallback={<Loading />}>
-                    <DashboardComponent preset={customPreset} definition={definition} />
+                    <DashboardComponent
+                        preset={customPreset}
+                        definition={definition}
+                        {...(framed ? { width: '100%', height: '100%' } : {})}
+                    />
                 </Suspense>
             </NoSSR>
         </Page>
