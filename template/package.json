@@ -90,7 +90,8 @@
         "test:e2e:debug": "npx playwright test --debug",
         "test:custom-viz": "node tests/custom-viz/render.mjs",
         "test:map-worker": "node tests/map/worker-version.mjs",
-        "test:nav": "node --test tests/nav/nav.unit.mjs tests/nav/history.unit.mjs"
+        "test:nav": "node --test tests/nav/nav.unit.mjs tests/nav/history.unit.mjs",
+        "test:cache": "node --test tests/cache/stale-if-error.unit.mjs"
     },
     "eslintConfig": {
         "env": {

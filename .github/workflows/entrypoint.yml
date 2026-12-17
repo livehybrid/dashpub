@@ -1,0 +1,41 @@
+name: Entrypoint
+
+# docker/entrypoint.sh: init retries, starting from the saved app when Splunk is
+# down, and reusing the saved build when the definitions are unchanged. Runs the
+# harness with dash and with BusyBox ash in the image's own base (Alpine), since
+# that is the shell and the tar/find/sha256sum the container actually uses.
+
+on:
+  pull_request:
+    paths:
+      - 'docker/entrypoint.sh'
+      - 'docker/tests/entrypoint/**'
+      - '.github/workflows/entrypoint.yml'
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  entrypoint:
+    name: Entrypoint harness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: dash
+        run: dash docker/tests/entrypoint/run.sh
+
+      - name: BusyBox (node:26-alpine, the runtime base image)
+        run: |
+          docker run --rm -v "$PWD:/w:ro" -w /w \
+            public.ecr.aws/docker/library/node:26-alpine \
+            sh docker/tests/entrypoint/run.sh

@@ -1,0 +1,33 @@
+#!/bin/sh
+# Fake `dashpub` for docker/tests/entrypoint/run.sh. Only `init` is implemented.
+#   FAKE_INIT_FAILS  number of calls that fail before one succeeds ("always" = never succeeds)
+#   FAKE_DEFS        dashboard definition text written into the generated app
+#   FAKE_SECRET      written to the app's .env as SPLUNKD_TOKEN
+set -u
+log="$FAKE_LOG_DIR/calls.log"
+count_file="$FAKE_LOG_DIR/init.count"
+n=$(( $(cat "$count_file" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$count_file"
+echo "dashpub $*" >> "$log"
+
+[ "${1:-}" = init ] || { echo "fake dashpub: only init" >&2; exit 2; }
+
+# The real init stops at an "Overwrite?" prompt when ./app exists; with no TTY
+# that is a failure, so a test that leaves a half-written app behind sees it.
+if [ -e app ]; then
+  echo "fake dashpub: ./app already exists (Overwrite? prompt)" >&2
+  exit 1
+fi
+
+if [ "$FAKE_INIT_FAILS" = always ] || [ "$n" -le "$FAKE_INIT_FAILS" ]; then
+  mkdir -p app/src            # half-written app, as a fetch failure part-way leaves
+  echo "Error initializing project: fetch failed" >&2
+  exit 1
+fi
+
+mkdir -p app/src/dashboards app/public
+echo "$FAKE_DEFS" > app/src/dashboards/defs.json
+echo '{"name":"app"}' > app/package.json
+echo 'template' > app/public/asset.txt
+printf 'SPLUNKD_URL=https://splunk.example:8089\nSPLUNKD_USER=tester\nSPLUNKD_TOKEN=%s\nBROWSER=none\n' "$FAKE_SECRET" > app/.env
+exit 0

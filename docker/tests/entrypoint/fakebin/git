@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fake `git`: the entrypoint only sets the global user name and email.
+exit 0

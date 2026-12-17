@@ -388,19 +388,22 @@ const refresh = datasource.search.refresh || parseInt(process.env.DASHPUB_DEFAUL
 
 The TTL is the data source's `refresh` value in seconds. There is no per-type TTL table.
 
-#### 4. Cache Cleanup
+#### 4. Stale-if-error and cleanup
 
-```javascript
-// Automatic cleanup every 5 minutes
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of cache.entries()) {
-    if (now - entry.timestamp > entry.ttl) {
-      cache.delete(key);
-    }
-  }
-}, 300000);
-```
+An expired result is not deleted at expiry. The next request runs the search again; only if that
+fails (Splunk restarting, Traefik down) is the expired result served, with the response header
+`X-Dashpub-Stale: 1` and `meta.stale: true`. After a failed refresh the stale copy is served at once
+for `DASHPUB_STALE_RETRY_SECONDS`, so visitors do not each wait for Splunk to fail again.
+The cleanup (every `DASHPUB_CACHE_CLEANUP_SECONDS`) removes only results older than their expiry
+plus `DASHPUB_STALE_MAX_SECONDS`. Memory is bounded by `DASHPUB_CACHE_MAX_ENTRIES` (least recently
+used goes first). See `template/lib/stale-cache.cjs`.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DASHPUB_STALE_MAX_SECONDS` | 86400 | How long past its expiry a result may still be served when Splunk fails |
+| `DASHPUB_STALE_RETRY_SECONDS` | 30 | After a failed refresh, serve the stale copy without asking Splunk for this long |
+| `DASHPUB_CACHE_MAX_ENTRIES` | 1000 | Most results kept in memory |
+| `DASHPUB_CACHE_CLEANUP_SECONDS` | 300 | How often entries past the stale window are removed |
 
 ### Cache Benefits
 

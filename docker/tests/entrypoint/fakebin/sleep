@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fake `sleep`: records the requested delay instead of waiting.
+echo "$1" >> "$FAKE_LOG_DIR/sleeps.log"

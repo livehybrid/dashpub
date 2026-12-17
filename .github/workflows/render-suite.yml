@@ -146,6 +146,11 @@ jobs:
         working-directory: template
         run: npm run test:nav
 
+      - name: Stale-if-error search cache
+        if: always()
+        working-directory: template
+        run: npm run test:cache
+
       - name: Container logs
         if: failure()
         run: |

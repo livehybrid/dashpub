@@ -28,6 +28,17 @@ Note: that this image is maintained by @livehybrid and not maintained by Splunk.
 | VERCEL_URL | *None* | Used in conjunction with `DASHPUB_SCREENSHOTS` to set HTML Metadata to display Dashboard screenshot when URL is *unfurled* (e.g., posting in Slack/LinkedIn etc) |
 
 
+### Surviving a Splunk outage at start
+`dashpub init` downloads the dashboard definitions from Splunk every time the container starts, then the app is built (several minutes).
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| DASHPUB_INIT_RETRIES | 5 | Tries of `dashpub init` before giving up. |
+| DASHPUB_INIT_RETRY_DELAY | 8 | Seconds before the second try; the wait doubles each time (8, 16, 32, 64: about 2 minutes in all). |
+| DASHPUB_STATE_DIR | *None* | A persistent directory (a volume) for the last good app. When set: after a successful build the app is saved there as `app.tar.gz` (without `node_modules`, without credentials: any `*PASSWORD*`, `*TOKEN*`, `*SECRET*`, `*KEY*` or `*AUTH*` line of the app's `.env` is left out, so Splunk credentials must come from the container environment). If init still fails after the retries, the container starts from the saved app and logs a warning. If init succeeds and the generated app is unchanged (sha256 of every file the build reads), the saved build is reused instead of rebuilding. Use one directory per site. |
+
+Without `DASHPUB_STATE_DIR` the only change is the retry. `npm install` still runs at every start, so the npm registry must be reachable.
+
 ### Environment variables Basic Authentication (Optional)
 Enabling basic authentication will present a login screen when users attempt to access a dashboard. It is recommended to set all the below env variables if you wish to implement simple authentication.  
 Note: It is not possible to customise logins per-dashboard or per-user. This is currently a single login for the entire app.
