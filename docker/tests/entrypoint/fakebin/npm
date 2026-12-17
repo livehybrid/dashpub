@@ -1,0 +1,15 @@
+#!/bin/sh
+# Fake `npm` for docker/tests/entrypoint/run.sh. `npm run build` writes dist/ with
+# the definitions it was built from and a unique build id, so a test can tell a
+# fresh build from a reused one.
+set -u
+echo "npm $*" >> "$FAKE_LOG_DIR/calls.log"
+case "$*" in
+  install) exit 0 ;;
+  "run build")
+    mkdir -p dist
+    cat src/dashboards/defs.json > dist/defs.txt
+    echo "build-$$-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')" > dist/build-id
+    exit 0 ;;
+  *) echo "fake npm: unexpected '$*'" >&2; exit 2 ;;
+esac

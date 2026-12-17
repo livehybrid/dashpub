@@ -436,9 +436,30 @@ const logger = {
   }
 };
 
-// In-memory cache for search results
-const searchCache = new Map();
-const CACHE_CLEANUP_INTERVAL = 5 * 60 * 1000; // 5 minutes
+// In-memory cache for search results, with stale-if-error (lib/stale-cache.cjs).
+// An expired result is kept for DASHPUB_STALE_MAX_SECONDS and served, flagged
+// X-Dashpub-Stale: 1, only when refreshing it from Splunk fails. Without this a
+// Splunk or Traefik outage longer than a panel's refresh left nothing to show.
+const { StaleCache } = require('./lib/stale-cache.cjs');
+
+function envNumber(name, fallback) {
+  const n = parseFloat(process.env[name]);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+// How long an expired result may still be served when Splunk fails (default 24 h).
+const STALE_MAX_SECONDS = envNumber('DASHPUB_STALE_MAX_SECONDS', 86400);
+// After a failed refresh, serve the stale copy at once for this long instead of
+// asking Splunk again on every request (each failure costs the retry backoff).
+const STALE_RETRY_SECONDS = envNumber('DASHPUB_STALE_RETRY_SECONDS', 30);
+// Upper bound on cached results; the least recently used one is dropped first.
+const CACHE_MAX_ENTRIES = Math.floor(envNumber('DASHPUB_CACHE_MAX_ENTRIES', 1000)) || 1000;
+const CACHE_CLEANUP_INTERVAL = envNumber('DASHPUB_CACHE_CLEANUP_SECONDS', 300) * 1000 || 300000;
+
+const searchCache = new StaleCache({
+  maxEntries: CACHE_MAX_ENTRIES,
+  staleMaxMs: STALE_MAX_SECONDS * 1000,
+});
 
 
 // Rate limiting configuration
@@ -504,18 +525,11 @@ const RETRY_CONFIG = {
   backoffMultiplier: 2
 };
 
-// Cache cleanup function
+// Cache cleanup: drop only results past the stale window. Expired results stay,
+// because they are what /api/data serves when Splunk cannot be reached.
 function cleanupCache() {
-  const now = Date.now();
-  let cleanedCount = 0;
-  
-  for (const [key, value] of searchCache.entries()) {
-    if (now > value.expiresAt) {
-      searchCache.delete(key);
-      cleanedCount++;
-    }
-  }
-  
+  const cleanedCount = searchCache.sweep();
+
   if (cleanedCount > 0) {
     logger.info(`Cache cleanup completed`, { cleanedCount, remainingEntries: searchCache.size });
   }
@@ -1689,7 +1703,7 @@ app.get('/api/data/:dsid', rateLimit, async (req, res) => {
   const cacheKey = `${dsid}_${JSON.stringify(datasource.search.queryParameters || {})}`;
   const cachedResult = searchCache.get(cacheKey);
   
-  if (cachedResult && Date.now() < cachedResult.expiresAt) {
+  if (cachedResult && searchCache.isFresh(cachedResult)) {
     logger.info('Cache hit for datasource', { dsid, cacheAge: Date.now() - cachedResult.createdAt });
     const totalTime = Date.now() - searchStartTime;
     
@@ -1710,8 +1724,41 @@ app.get('/api/data/:dsid', rateLimit, async (req, res) => {
     return;
   }
   
+  // Serve an expired result, flagged stale. Only called when Splunk failed.
+  const sendStale = (reason, error) => {
+    const totalTime = Date.now() - searchStartTime;
+    res.setHeader('X-Dashpub-Stale', '1');
+    // Short, so nothing downstream keeps a stale copy longer than we would.
+    res.setHeader('cache-control', `s-maxage=${Math.max(1, Math.round(STALE_RETRY_SECONDS))}`);
+    res.json({
+      ...cachedResult.data,
+      meta: {
+        ...cachedResult.data.meta,
+        searchTime: totalTime,
+        datasourceId: dsid,
+        fromCache: true,
+        stale: true,
+        cacheAge: Date.now() - cachedResult.createdAt,
+        warning: 'Using expired cached data due to search failure',
+        error: {
+          message: 'Search failed, showing cached data',
+          details: error ? error.message : reason,
+          timestamp: new Date(cachedResult.failedAt || Date.now()).toISOString()
+        }
+      }
+    });
+  };
+
+  // A refresh failed moments ago: serve the stale copy now rather than make this
+  // request wait for Splunk to fail again.
+  if (cachedResult && searchCache.inErrorBackoff(cachedResult, STALE_RETRY_SECONDS * 1000)) {
+    logger.info('Serving stale cached data, recent refresh failed', { dsid, cacheAge: Date.now() - cachedResult.createdAt });
+    sendStale('A recent refresh from Splunk failed');
+    return;
+  }
+
   logger.info('Cache miss for datasource', { dsid });
-  
+
   try {
     // Execute real Splunk search with retry logic
     const data = await retryWithBackoff(() => executeSplunkSearch(datasource));
@@ -1720,11 +1767,7 @@ app.get('/api/data/:dsid', rateLimit, async (req, res) => {
     const cacheExpiry = Date.now() + (refresh * 1000);
     
     // Cache the result
-    searchCache.set(cacheKey, {
-      data: data,
-      expiresAt: cacheExpiry,
-      createdAt: Date.now()
-    });
+    searchCache.set(cacheKey, data, refresh * 1000);
     
     logger.info('Result cached for datasource', { dsid, refresh, cacheExpiry });
     
@@ -1763,27 +1806,11 @@ app.get('/api/data/:dsid', rateLimit, async (req, res) => {
     logger.error('Error executing Splunk search', errorContext);
     const totalTime = Date.now() - searchStartTime;
     
-    // Try to return cached data if available (even if expired)
+    // stale-if-error: return the expired result while it is inside the stale window
     if (cachedResult) {
+      searchCache.markFailed(cacheKey);
       logger.info('Returning expired cached data due to search failure', { dsid, cacheAge: Date.now() - cachedResult.createdAt });
-      const responseData = {
-        ...cachedResult.data,
-        meta: {
-          ...cachedResult.data.meta,
-          searchTime: totalTime,
-          datasourceId: dsid,
-          fromCache: true,
-          cacheAge: Date.now() - cachedResult.createdAt,
-          warning: 'Using expired cached data due to search failure',
-          error: {
-            message: 'Search failed, showing cached data',
-            details: error.message,
-            timestamp: new Date().toISOString()
-          }
-        }
-      };
-      
-      res.json(responseData);
+      sendStale('Search failed', error);
       return;
     }
     

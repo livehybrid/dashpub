@@ -1,0 +1,12 @@
+#!/bin/sh
+# Fake `node` for docker/tests/entrypoint/run.sh: `node server.js` records what the
+# server would serve (./dist, from the folder it was started in) and exits.
+set -u
+echo "node $*" >> "$FAKE_LOG_DIR/calls.log"
+[ "${1:-}" = server.js ] || { echo "fake node: unexpected '$*'" >&2; exit 2; }
+{
+  echo "cwd=$(pwd)"
+  echo "defs=$(cat dist/defs.txt 2>/dev/null)"
+  echo "build=$(cat dist/build-id 2>/dev/null)"
+} > "$FAKE_LOG_DIR/served"
+exit 0
