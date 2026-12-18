@@ -3,6 +3,7 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const cookieParser = require('cookie-parser');
+const searchCacheLib = require('./searchCache');
 
 // Load environment variables from .env file
 require('dotenv').config();
@@ -439,6 +440,8 @@ const logger = {
 // In-memory cache for search results
 const searchCache = new Map();
 const CACHE_CLEANUP_INTERVAL = 5 * 60 * 1000; // 5 minutes
+// Expired results are kept this long past their refresh time and served if a search fails.
+const CACHE_MAX_STALE_AGE_MS = searchCacheLib.maxStaleAgeMsFromEnv();
 
 
 // Rate limiting configuration
@@ -506,15 +509,7 @@ const RETRY_CONFIG = {
 
 // Cache cleanup function
 function cleanupCache() {
-  const now = Date.now();
-  let cleanedCount = 0;
-  
-  for (const [key, value] of searchCache.entries()) {
-    if (now > value.expiresAt) {
-      searchCache.delete(key);
-      cleanedCount++;
-    }
-  }
+  const cleanedCount = searchCacheLib.cleanupCache(searchCache, { maxStaleAgeMs: CACHE_MAX_STALE_AGE_MS });
   
   if (cleanedCount > 0) {
     logger.info(`Cache cleanup completed`, { cleanedCount, remainingEntries: searchCache.size });
@@ -1685,59 +1680,10 @@ app.get('/api/data/:dsid', rateLimit, async (req, res) => {
   const datasource = DATASOURCES[dsid];
   logger.info('Datasource found', { dsid, query: datasource.search.query, savedSearchRef: datasource.search.ref, app: datasource.app });
   
-  // Check cache first
   const cacheKey = `${dsid}_${JSON.stringify(datasource.search.queryParameters || {})}`;
-  const cachedResult = searchCache.get(cacheKey);
-  
-  if (cachedResult && Date.now() < cachedResult.expiresAt) {
-    logger.info('Cache hit for datasource', { dsid, cacheAge: Date.now() - cachedResult.createdAt });
-    const totalTime = Date.now() - searchStartTime;
-    
-    // Add cache info to response
-    const responseData = {
-      ...cachedResult.data,
-      meta: {
-        ...cachedResult.data.meta,
-        searchTime: totalTime,
-        datasourceId: dsid,
-        fromCache: true,
-        cacheAge: Date.now() - cachedResult.createdAt,
-        nextRefresh: cachedResult.expiresAt - Date.now()
-      }
-    };
-    
-    res.json(responseData);
-    return;
-  }
-  
-  logger.info('Cache miss for datasource', { dsid });
-  
-  try {
-    // Execute real Splunk search with retry logic
-    const data = await retryWithBackoff(() => executeSplunkSearch(datasource));
-    
-    const refresh = datasource.search.refresh || parseInt(process.env.DASHPUB_DEFAULT_TTL) || 60;
-    const cacheExpiry = Date.now() + (refresh * 1000);
-    
-    // Cache the result
-    searchCache.set(cacheKey, {
-      data: data,
-      expiresAt: cacheExpiry,
-      createdAt: Date.now()
-    });
-    
-    logger.info('Result cached for datasource', { dsid, refresh, cacheExpiry });
-    
-    res.setHeader('cache-control', `s-maxage=${refresh}, stale-while-revalidate`);
-    
-    // Add timing information to response
-    const totalTime = Date.now() - searchStartTime;
-    data.meta.searchTime = totalTime;
-    data.meta.datasourceId = dsid;
-    data.meta.fromCache = false;
-    
-    res.json(data);
-  } catch (error) {
+  const refresh = datasource.search.refresh || parseInt(process.env.DASHPUB_DEFAULT_TTL) || 60;
+
+  const logSearchError = (error) => {
     // Enhanced error logging with more context
     const errorContext = {
       dsid,
@@ -1749,44 +1695,24 @@ app.get('/api/data/:dsid', rateLimit, async (req, res) => {
       datasource: {
         id: datasource.id,
         app: datasource.app,
-        // query: datasource.search.query,
-        // parameters: datasource.search.queryParameters || {}
       },
-      // environment: {
-      //   splunkdUrl: process.env.SPLUNKD_URL,
-      //   splunkdUser: process.env.SPLUNKD_USER || 'admin',
-      //   hasToken: !!process.env.SPLUNKD_TOKEN,
-      //   hasPassword: !!process.env.SPLUNKD_PASSWORD
-      // }
     };
-    
     logger.error('Error executing Splunk search', errorContext);
+  };
+
+  let result;
+  try {
+    // Fresh cache entry, else a real Splunk search with retry logic, else a stale entry
+    result = await searchCacheLib.getSearchResult({
+      cache: searchCache,
+      key: cacheKey,
+      refreshSeconds: refresh,
+      search: () => retryWithBackoff(() => executeSplunkSearch(datasource)),
+      maxStaleAgeMs: CACHE_MAX_STALE_AGE_MS,
+      onSearchError: logSearchError
+    });
+  } catch (error) {
     const totalTime = Date.now() - searchStartTime;
-    
-    // Try to return cached data if available (even if expired)
-    if (cachedResult) {
-      logger.info('Returning expired cached data due to search failure', { dsid, cacheAge: Date.now() - cachedResult.createdAt });
-      const responseData = {
-        ...cachedResult.data,
-        meta: {
-          ...cachedResult.data.meta,
-          searchTime: totalTime,
-          datasourceId: dsid,
-          fromCache: true,
-          cacheAge: Date.now() - cachedResult.createdAt,
-          warning: 'Using expired cached data due to search failure',
-          error: {
-            message: 'Search failed, showing cached data',
-            details: error.message,
-            timestamp: new Date().toISOString()
-          }
-        }
-      };
-      
-      res.json(responseData);
-      return;
-    }
-    
     // Provide user-friendly error message
     let errorMessage = 'Failed to fetch data from Splunk';
     let errorDetails = error.message;
@@ -1831,7 +1757,44 @@ app.get('/api/data/:dsid', rateLimit, async (req, res) => {
       ],
       timestamp: new Date().toISOString()
     });
+    return;
   }
+
+  const { entry } = result;
+  const totalTime = Date.now() - searchStartTime;
+
+  if (result.source === 'splunk') {
+    logger.info('Result cached for datasource', { dsid, refresh, cacheExpiry: entry.expiresAt });
+    res.setHeader('cache-control', `s-maxage=${refresh}, stale-while-revalidate`);
+    const data = entry.data;
+    data.meta.searchTime = totalTime;
+    data.meta.datasourceId = dsid;
+    data.meta.fromCache = false;
+    res.json(data);
+    return;
+  }
+
+  const cacheAge = Date.now() - entry.createdAt;
+  const meta = {
+    ...entry.data.meta,
+    searchTime: totalTime,
+    datasourceId: dsid,
+    fromCache: true,
+    cacheAge
+  };
+
+  if (result.source === 'stale') {
+    // Splunk is failing: serve the last good result, marked stale, not an error
+    logger.warn('Serving stale cached data due to search failure', { dsid, cacheAge, staleAge: Date.now() - entry.expiresAt });
+    res.set(result.headers);
+    meta.stale = true;
+    meta.warning = 'Showing the last good result because the search failed';
+  } else {
+    logger.info('Cache hit for datasource', { dsid, cacheAge });
+    meta.nextRefresh = entry.expiresAt - Date.now();
+  }
+
+  res.json({ ...entry.data, meta });
 });
 
 // HEC management endpoints

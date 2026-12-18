@@ -129,7 +129,9 @@ unrelated to `ds.savedSearch` and has been removed.
 **Solutions:**
 
 Responses are cached per data source for its `refresh` interval (falling back to
-`DASHPUB_DEFAULT_TTL`, then 60 seconds), and expired entries are swept every 5 minutes.
+`DASHPUB_DEFAULT_TTL`, then 60 seconds). If a search fails, the expired entry is served
+with `X-Dashpub-Stale: 1` for up to `DASHPUB_CACHE_MAX_STALE_AGE` (default 24 h) past its
+refresh, and entries older than that are swept every 5 minutes.
 There is no manual flush endpoint - restart the server to drop the cache.
 
 ```bash

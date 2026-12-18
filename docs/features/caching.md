@@ -51,7 +51,14 @@ An entry lives for its data source's own `refresh` interval, falling back to
 `DASHPUB_DEFAULT_TTL` and then to 60 seconds. The same value is sent to downstream
 caches as `Cache-Control: s-maxage=<refresh>, stale-while-revalidate`.
 
-A sweep every 5 minutes deletes entries that have already expired. There is no LRU
+An expired entry is kept as stale-if-error: the next request runs a new search, and if
+that search fails the expired entry is served with `X-Dashpub-Stale: 1`,
+`X-Dashpub-Stale-Age` (seconds past its refresh), `Age` and `meta.stale: true`, instead
+of an error. A successful search replaces it. `DASHPUB_CACHE_MAX_STALE_AGE` (seconds,
+default 86400, 0 = off) is how long past its refresh an entry stays usable.
+
+A sweep every 5 minutes deletes entries more than that maximum stale age past their
+refresh. There is no LRU
 eviction and no size cap, so cache memory scales with the number of distinct data
 sources across all published dashboards.
 
