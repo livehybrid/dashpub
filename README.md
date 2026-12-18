@@ -763,7 +763,21 @@ MAX_RETRIES=3
 SEARCH_JOB_DELAY_MS=250
 MIN_REFRESH_TIME=60
 DASHPUB_SAVED_SEARCH_MAX_AGE=  # Re-run a ds.savedSearch report if its newest artifact is older than N seconds (unset = always reuse)
+DASHPUB_CACHE_MAX_STALE_AGE=86400  # Serve an expired result (marked X-Dashpub-Stale: 1) when a search fails, for up to N seconds past its refresh (default 24 h, 0 = off)
 ```
+
+#### Container Start (docker/entrypoint.sh)
+```bash
+DASHPUB_STATE_DIR=  # Persistent directory (a volume per site) for the last good build. Unset = nothing saved, every start runs init and a full build
+DASHPUB_INIT_TRIES=5  # Attempts at `dashpub init` before giving up
+DASHPUB_INIT_RETRY_DELAY=15  # Seconds before the first retry, doubling each time
+DASHPUB_INIT_RETRY_MAX_DELAY=120  # Cap on the retry delay
+```
+With `DASHPUB_STATE_DIR` set, a successful init and build is saved there. On the next start,
+if init output (dashboard definitions included) is byte-identical to the saved copy, the
+saved build is reused without rebuilding. If init still fails after its retries, the
+container starts from the saved build and logs `SERVING THE LAST GOOD BUILD`. With no
+saved build and Splunk unreachable it exits non-zero.
 
 #### Authentication & Security
 ```bash

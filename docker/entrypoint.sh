@@ -33,8 +33,8 @@ export NODE_ENV="${NODE_ENV:-production}"
 git config --global user.email "dashpub@yourdomain.com"
 git config --global user.name "Splunk DashPub"
 
-# Ensure PATH includes standard locations
-export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
+# Ensure PATH includes standard locations (appended, so an earlier PATH entry still wins)
+export PATH="$PATH:/usr/local/bin:/usr/bin:/bin"
 
 echo "Starting DashPub container..."
 echo "User: $(id)"
@@ -107,39 +107,137 @@ run_dashpub() {
 
 echo "DashPub command resolution completed"
 
-if [ ! -f /tmp/hasBuilt ];
+# Where init generates the app, and the marker that says it is ready to build.
+APP_DIR="${DASHPUB_APP_DIR:-/home/nodejs/app}"
+BUILT_MARKER="${DASHPUB_BUILT_MARKER:-/tmp/hasBuilt}"
+
+# init downloads the dashboards from Splunk, so retry it with backoff.
+INIT_TRIES="${DASHPUB_INIT_TRIES:-5}"
+INIT_RETRY_DELAY="${DASHPUB_INIT_RETRY_DELAY:-15}"
+INIT_RETRY_MAX_DELAY="${DASHPUB_INIT_RETRY_MAX_DELAY:-120}"
+
+# Optional persistent directory (a mounted volume per site). When set, the last good
+# build is kept in $DASHPUB_STATE_DIR/app and the init output it was built from in
+# $DASHPUB_STATE_DIR/source. Unset: nothing is saved or reused.
+STATE_DIR="${DASHPUB_STATE_DIR:-}"
+START_FROM_SAVED=""
+
+has_saved_build() {
+  [ -n "$STATE_DIR" ] && [ -f "$STATE_DIR/app/server.js" ]
+}
+
+run_init_with_retries() {
+  attempt=1
+  delay="$INIT_RETRY_DELAY"
+  app_existed=""
+  [ -e "$APP_DIR" ] && app_existed=1
+  while true; do
+    if run_dashpub init; then
+      return 0
+    fi
+    if [ "$attempt" -ge "$INIT_TRIES" ]; then
+      echo "dashpub init failed after $attempt attempts"
+      return 1
+    fi
+    echo "dashpub init failed (attempt $attempt of $INIT_TRIES), retrying in ${delay}s..."
+    # A half-written app folder would make the next init stop and ask to overwrite it.
+    [ -z "$app_existed" ] && rm -rf "$APP_DIR"
+    sleep "$delay"
+    delay=$((delay * 2))
+    [ "$delay" -gt "$INIT_RETRY_MAX_DELAY" ] && delay="$INIT_RETRY_MAX_DELAY"
+    attempt=$((attempt + 1))
+  done
+}
+
+init_or_fall_back() {
+  if run_init_with_retries; then
+    return 0
+  fi
+  if has_saved_build; then
+    echo "################################################################"
+    echo "WARNING: dashpub init failed, Splunk may be unreachable."
+    echo "WARNING: SERVING THE LAST GOOD BUILD from $STATE_DIR/app"
+    echo "WARNING: dashboards will not update until a restart succeeds."
+    echo "################################################################"
+    START_FROM_SAVED=1
+    return 0
+  fi
+  echo "ERROR: dashpub init failed and there is no saved build to fall back to"
+  exit 1
+}
+
+if [ ! -f "$BUILT_MARKER" ];
 then
   if [ "${DASHPUB_APP}" ];
   then
     echo "Configuring dashpub with Env variables"
-    run_dashpub init
-    cd /home/nodejs/app
-    if [ "${DASHPUB_CUSTOM_HOME_PATH}" ];
-      then
-      /usr/local/bin/install-custom-home.sh "$DASHPUB_CUSTOM_HOME_PATH" src/components
+    init_or_fall_back
+    if [ -z "$START_FROM_SAVED" ]; then
+      cd "$APP_DIR"
+      if [ "${DASHPUB_CUSTOM_HOME_PATH}" ];
+        then
+        /usr/local/bin/install-custom-home.sh "$DASHPUB_CUSTOM_HOME_PATH" src/components
+      fi
     fi
     # yarn add typescript
     # yarn add --dev typescript @typescript-eslint/parser @typescript-eslint/eslint-plugin @next/eslint-plugin-next
     # yarn build
-    touch /tmp/hasBuilt
+    touch "$BUILT_MARKER"
   elif [ -z "${DASHPUB_CONFIGFILE}" ];
   then
     echo "Not using config file"
   else
     echo "Configuring dashpub"
-    run_dashpub init
-    cd /home/nodejs/app
-    touch /tmp/hasBuilt
+    init_or_fall_back
+    touch "$BUILT_MARKER"
   fi
 fi
-while [ ! -f /tmp/hasBuilt ]
+while [ ! -f "$BUILT_MARKER" ]
 do
   echo "Waiting for app to be built - Please configure and build to continue..."
   sleep 5
 done
-cd /home/nodejs/app
-npm install
-NODE_OPTIONS="--max-old-space-size=4096" npm run build
+
+restore_saved_build() {
+  rm -rf "$APP_DIR"
+  cp -a "$STATE_DIR/app" "$APP_DIR"
+}
+
+# Keeps the build and the init output it came from, replacing the old pair.
+save_build() {
+  rm -rf "$STATE_DIR/app.new" &&
+  cp -a "$APP_DIR" "$STATE_DIR/app.new" &&
+  rm -rf "$STATE_DIR/app" "$STATE_DIR/source" &&
+  mv "$STATE_DIR/app.new" "$STATE_DIR/app" &&
+  mv "$STATE_DIR/source.new" "$STATE_DIR/source"
+}
+
+if [ -n "$START_FROM_SAVED" ]; then
+  restore_saved_build
+  cd "$APP_DIR"
+elif has_saved_build && [ -d "$STATE_DIR/source" ] && diff -r -q "$STATE_DIR/source" "$APP_DIR" >/dev/null 2>&1; then
+  echo "Dashboard definitions unchanged since the saved build, reusing it (no rebuild)"
+  restore_saved_build
+  cd "$APP_DIR"
+else
+  if [ -n "$STATE_DIR" ]; then
+    # Snapshot the init output (definitions included) before npm install and the build change the tree.
+    mkdir -p "$STATE_DIR"
+    rm -rf "$STATE_DIR/source.new"
+    cp -a "$APP_DIR" "$STATE_DIR/source.new"
+  fi
+  cd "$APP_DIR"
+  npm install
+  NODE_OPTIONS="--max-old-space-size=4096" npm run build
+  if [ -n "$STATE_DIR" ]; then
+    if save_build; then
+      echo "Saved this build to $STATE_DIR"
+    else
+      echo "WARNING: could not save the build to $STATE_DIR"
+    fi
+  fi
+fi
+
 if [ "$ENV_MODE" = "dev" ]; then
   echo "Starting in development mode..."
   npm run dev:full
