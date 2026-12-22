@@ -45,7 +45,7 @@ export const password = async (message) => {
 export const selectApp = async (apps) => {
   const { answer } = await inquirer.prompt([
     {
-      type: 'list',
+      type: 'select',
       name: 'answer',
       message: 'Select an app:',
       choices: apps
