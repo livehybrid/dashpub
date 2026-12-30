@@ -114,6 +114,18 @@ jobs:
 
           if [[ "${http_code}" == "200" ]]; then
             echo "Splunk management API auth OK (HTTP ${http_code})."
+            # The dashpub container logs the Splunk username it looks up, and this
+            # repo's run logs are public. Look it up here first and mask it, so it
+            # prints as *** in every later step of this job (including docker logs).
+            CTX_URL="${URL%/}/services/authentication/current-context?output_mode=json"
+            ctx_user="$(curl -sS --max-time 20 -H "Authorization: ${AUTH_HDR}" "${CTX_URL}" 2>/dev/null \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin)["entry"][0]["content"]["username"])' 2>/dev/null || true)"
+            if [[ -n "${ctx_user}" ]]; then
+              echo "::add-mask::${ctx_user}"
+              echo "Splunk username masked for this job."
+            else
+              echo "::warning title=Username not masked::Could not read the Splunk username to mask it."
+            fi
             echo "skip=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
