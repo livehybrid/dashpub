@@ -141,8 +141,6 @@ const getUsername = async (
             token,
         }
     );
-    console.log(res.entry[0].content.username);
-
     return res.entry[0].content.username
 };
 
@@ -200,7 +198,8 @@ async function getSplunkdInfo() {
         console.log('SPLUNKD_USER not provided, fetching from Splunk API...');
         try {
             username = await getUsername({ url, token });
-            console.log(`Fetched username from Splunk: ${username}`);
+            // Never print the username: CI run logs of this repo are public.
+            console.log('Fetched username from Splunk (not shown).');
         } catch (error) {
             console.warn('Failed to fetch username from Splunk API:', error.message);
             // username remains undefined
