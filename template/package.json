@@ -42,7 +42,7 @@
     },
     "devDependencies": {
         "@babel/plugin-transform-private-property-in-object": "^7.29.7",
-        "@babel/preset-react": "^7.29.7",
+        "@babel/preset-react": "^8.1.5",
         "@playwright/test": "^1.65.2",
         "babel-plugin-styled-components": "^2.1.4",
         "concurrently": "^10.1.0",
